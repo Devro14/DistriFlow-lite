@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daftar Sales Order – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-07 Daftar Sales Order -->
+  <div id="alert" class="alert"></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="card">
+    <div class="filters">
+      <div><label>Tanggal awal</label><input type="date" id="from"></div>
+      <div><label>Tanggal akhir</label><input type="date" id="to"></div>
+      <div><label>Status</label><select id="status"><option value="">Semua</option><option value="DRAFT">Draft</option>
+        <option value="LUNAS">Lunas</option><option value="PIUTANG">Piutang</option><option value="BATAL">Batal</option></select></div>
+      <div class="grow"><label>Cari order</label><div class="input-icon"><span class="ms">search</span><input id="q" placeholder="Cari no. order atau nama pelanggan..."></div></div>
+      <button class="btn" id="resetBtn" style="height:40px"><span class="ms">filter_alt_off</span>Reset</button>
+      <a class="btn btn-primary" id="newBtn" href="sales-order.html" style="height:40px"><span class="ms">add_circle</span>+ Order Baru</a>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>No. Order</th><th>Tanggal</th><th>Pelanggan</th><th>Sales</th><th class="num">Total</th><th>Status</th><th class="num">Aksi</th></tr></thead>
+      <tbody id="rows"></tbody></table></div>
+    <div class="card-foot"><span id="info"></span></div>
+  </div>
+  <div class="banner blue"><span class="ms">lightbulb</span>
+    <div><b>Petunjuk Operasional:</b> Sales Order berstatus <b>Draft</b> menunggu pembayaran oleh Kasir dan tidak dapat diubah setelah disimpan.
+      Jika ada kesalahan, Admin membatalkan order lalu Sales membuat order baru.</div></div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Daftar Sales Order", ["ADMIN", "SALES", "KASIR"], { crumb: "Distribusi › <b>Penjualan</b>" });
+
+    const metric = (label, val, foot, ico, cls = "", valCls = "") => `<div class="card metric"><div class="top"><small style="font-size:11px">${label}</small>
+      <span class="ico ${cls}">${icon(ico)}</span></div><div class="val sm ${valCls}">${val}</div><div class="muted">${foot}</div></div>`;
+
+    async function load() {
+      const params = new URLSearchParams({ from: $("#from").value, to: $("#to").value, status: $("#status").value, q: $("#q").value });
+      const rows = await api("/orders?" + params);
+      const sum = (st) => rows.filter((o) => o.status === st);
+      const active = rows.filter((o) => o.status !== "BATAL");
+      $("#metrics").innerHTML =
+        metric("Total nilai order", rupiah(active.reduce((s, o) => s + o.total, 0)), `${active.length} transaksi aktif`, "payments") +
+        metric("Draf belum dibayar", `${sum("DRAFT").length} Order`, `${rupiah(sum("DRAFT").reduce((s, o) => s + o.total, 0))} menunggu Kasir`, "edit_note", "gray") +
+        metric("Lunas", rupiah(sum("LUNAS").reduce((s, o) => s + o.total, 0)), `${sum("LUNAS").length} order diselesaikan`, "check_circle", "green", "text-success") +
+        metric("Piutang berjalan", rupiah(sum("PIUTANG").reduce((s, o) => s + o.remaining, 0)), `${sum("PIUTANG").length} order kredit`, "schedule", "amber", "text-warning");
+      $("#rows").innerHTML = rows.length ? rows.map((o) => `<tr>
+        <td><a class="code" href="order-detail.html?id=${o.id}">${icon("description", 'style="font-size:16px;color:var(--muted)"')} ${esc(o.order_no)}</a></td>
+        <td>${fmtDate(o.order_date)}</td><td><span class="strong">${esc(o.customer_name)}</span><span class="sub">${esc(o.customer_address)}</span></td>
+        <td class="nowrap"><i class="dot" style="color:var(--primary)"></i> ${esc(o.sales_name)}</td><td class="num strong">${rupiah(o.total)}</td>
+        <td>${badge(o.status)}</td><td class="num"><a class="btn btn-sm" href="order-detail.html?id=${o.id}">Detail</a></td></tr>`).join("")
+        : `<tr><td colspan="7" class="empty">Tidak ada order pada filter ini</td></tr>`;
+      $("#info").textContent = `Menampilkan ${rows.length} order`;
+    }
+
+    if (user) {
+      const qs = new URLSearchParams(location.search);
+      if (qs.get("status")) { $("#status").value = qs.get("status"); }   // dari tautan Rincian di dashboard: semua tanggal
+      else { $("#from").value = $("#to").value = today(); }               // bawaan: hari ini
+      if (user.role === "KASIR") $("#newBtn").style.display = "none";
+      ["#from", "#to", "#status"].forEach((s) => ($(s).onchange = load));
+      $("#q").oninput = load;
+      $("#resetBtn").onclick = () => { $("#from").value = $("#to").value = today(); $("#status").value = ""; $("#q").value = ""; load(); };
+      load().catch((err) => showAlert($("#alert"), err.message));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bukti Pembayaran – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Bukti pembayaran / pelunasan piutang (gaya struk 80 mm) -->
+  <div class="doc-page">
+    <div class="doc-toolbar" style="max-width:80mm;flex-direction:column;align-items:stretch">
+      <button class="btn btn-primary" onclick="print()"><span class="ms">print</span>Cetak / Simpan PDF</button></div>
+    <div id="alert" class="alert" style="max-width:420px;margin:0 auto 12px"></div>
+    <div id="receipt"></div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!Session.token) location.href = "index.html";
+    api(`/payments/${new URLSearchParams(location.search).get("id")}`).then((p) => {
+      $("#receipt").innerHTML = `<div class="struk">
+        <div class="c"><b style="font-size:14px">DISTRIFLOW BANDUNG</b><br>PT DistriFlow Sejahtera<br><b>BUKTI PEMBAYARAN</b></div><hr>
+        <div class="r"><span>No. Bayar</span><span>PAY-${String(p.id).padStart(5, "0")}</span></div>
+        <div class="r"><span>Waktu</span><span>${new Date(p.paid_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}</span></div>
+        <div class="r"><span>No. Order</span><span>${esc(p.order_no)}</span></div>
+        <div class="r"><span>Pelanggan</span><span>${esc(p.customer_name)}</span></div>
+        <div class="r"><span>Metode</span><span>${esc(p.method)}</span></div><hr>
+        <div class="r"><b>DIBAYAR</b><b>${rupiah(p.amount)}</b></div>
+        <div class="r"><span>Sisa piutang</span><span>${rupiah(p.remaining)}</span></div>
+        <div class="r"><span>Status order</span><span>${esc(STATUS_LABEL[p.order_status] || p.order_status)}</span></div>
+        <div class="r"><span>Kasir</span><span>${esc(p.kasir_name)}</span></div>
+        ${p.note ? `<div class="r"><span>Catatan</span><span>${esc(p.note)}</span></div>` : ""}<hr>
+        <div class="c">Dicetak dari sistem DistriFlow<br>${new Date().toLocaleString("id-ID")}</div></div>`;
+    }).catch((err) => showAlert($("#alert"), err.message));
+  </script>
+</body>
+</html>

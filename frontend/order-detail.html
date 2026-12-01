@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detail Sales Order – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-08 Detail Sales Order -->
+  <div id="alert" class="alert"></div>
+  <div id="page" style="display:flex;flex-direction:column;gap:24px"></div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Detail Sales Order", ["ADMIN", "SALES", "KASIR"], { crumb: "Penjualan › Daftar Sales Order ›" });
+    const id = new URLSearchParams(location.search).get("id");
+
+    function render(o) {
+      const canCancel = user.role === "ADMIN" && ["DRAFT", "PIUTANG"].includes(o.status); // Lunas/Batal: tidak ada tombol batal
+      const canPrint = user.role !== "SALES" && ["LUNAS", "PIUTANG"].includes(o.status);
+      const canPay = user.role === "KASIR" && o.status === "DRAFT";
+      const qty = o.items.reduce((s, i) => s + i.qty, 0);
+      $("#page").innerHTML = `
+      <div class="page-head" style="border-bottom:1px solid var(--border);padding-bottom:16px">
+        <div style="display:flex;gap:12px;align-items:center"><a class="btn btn-sm" href="orders.html" style="height:34px;width:34px;padding:0">${icon("arrow_back")}</a>
+          <div><h2>Detail Sales Order ${badge(o.status)}</h2><p class="muted">Nomor Transaksi Terdaftar: <b>${esc(o.order_no)}</b></p></div></div>
+        <a class="btn" href="orders.html">${icon("arrow_back")}Kembali ke Daftar</a>
+      </div>
+      <div class="card card-body" style="display:grid;grid-template-columns:1fr 1fr 1fr 260px;gap:24px">
+        <div><div class="section-label">${icon("tag")}Identitas Order</div>
+          <div class="muted">Nomor Order</div><div class="strong" style="margin-bottom:10px">${esc(o.order_no)}</div>
+          <div class="muted">Tanggal Transaksi</div><div style="margin-bottom:10px">${icon("calendar_today", 'style="font-size:15px"')} ${fmtDate(o.order_date)}</div>
+          <div class="muted">Status Pesanan</div>${badge(o.status)}</div>
+        <div style="border-left:1px solid var(--border);padding-left:24px"><div class="section-label">${icon("storefront")}Pelanggan &amp; Alamat</div>
+          <div class="muted">Nama Pelanggan</div><div class="strong" style="font-size:16px;margin-bottom:10px">${esc(o.customer.name)}</div>
+          <div class="muted">Alamat</div><div style="margin-bottom:10px">${icon("location_on", 'style="font-size:15px"')} ${esc(o.customer.address || "-")}</div>
+          <div class="muted">Level Harga</div><div>${o.customer.price_level === "GROSIR" ? "Grosir" : "Retail"} · Tempo ${o.customer.payment_term_days} hari</div></div>
+        <div style="border-left:1px solid var(--border);padding-left:24px"><div class="section-label">${icon("badge")}Petugas Penjualan</div>
+          <div class="muted">Sales</div><div style="margin-bottom:10px;display:flex;gap:8px;align-items:center"><span class="avatar" style="width:26px;height:26px;font-size:11px">${esc(initials(o.sales_name))}</span><b style="font-size:16px">${esc(o.sales_name)}</b></div>
+          <div class="muted">Kasir</div><div style="margin-bottom:10px">${esc(o.kasir_name || "Belum diproses")}</div>
+          <div class="muted">Jenis Pembayaran</div><div>${esc(o.payment_type || "-")}</div></div>
+        <div class="total-box"><small>Total Tagihan</small><div style="font-size:32px">${rupiah(o.total)}</div>
+          <p class="muted" style="color:var(--text-2);margin-top:4px">${o.status === "PIUTANG" ? `Sisa piutang <b>${rupiah(o.remaining)}</b><br>Jatuh tempo ${fmtDate(o.due_date)}`
+            : o.status === "LUNAS" ? "Sudah dibayar penuh" : o.status === "DRAFT" ? "Menunggu pembayaran Kasir" : "Order dibatalkan"}</p></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="title">${icon("inventory_2")}<h3>Rincian Barang</h3><span class="badge b-info">${o.items.length} Item Terdaftar</span></div>
+          <span class="muted">${icon("check_circle", 'style="font-size:15px"')} Harga disalin ke order saat order dibuat</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Kode</th><th>Nama Barang</th><th>Satuan</th><th class="num">Harga Satuan</th><th class="num">Qty</th><th class="num">Diskon</th><th class="num">Subtotal</th></tr></thead>
+          <tbody>${o.items.map((i) => `<tr><td class="code">${esc(i.code)}</td><td class="strong">${esc(i.name)}</td><td><span class="badge b-DRAFT">${esc(i.unit)}</span></td>
+            <td class="num">${rupiah(i.unit_price)}</td><td class="num strong">${i.qty}</td><td class="num">${rupiah(i.discount)}</td><td class="num strong">${rupiah(i.line_total)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="card-foot" style="padding:16px 24px"><span>${icon("info", 'style="font-size:15px"')} Order tersimpan tidak dapat diedit.</span>
+          <div style="display:flex;gap:28px;align-items:center"><div class="num"><div class="muted">Total Kuantitas</div><b>${qty}</b></div>
+            <div class="total-box" style="padding:10px 16px;background:#fff"><small style="text-align:right">Total Akhir</small><div style="font-size:24px;line-height:30px;color:var(--text)">${rupiah(o.total)}</div></div></div></div>
+      </div>
+      ${o.status === "BATAL" ? `<div class="alert err show">${icon("cancel")}<div>Dibatalkan oleh <b>${esc(o.cancelled_by_name)}</b> pada ${new Date(o.cancelled_at).toLocaleString("id-ID")}. Alasan: ${esc(o.cancel_reason)}</div></div>` : ""}
+      <div class="${canCancel ? "grid2" : ""}">
+        <div class="card"><div class="card-head"><div><h3>Tindakan Pesanan</h3><div class="muted">Proses penyelesaian pembayaran atau cetak dokumen transaksi.</div></div>
+          <span class="badge b-info">Akses ${esc(ROLE_LABEL[user.role])}</span></div>
+          <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            ${canPay ? `<a class="btn btn-primary" href="payment.html?id=${o.id}">${icon("payments")}Bayar (${rupiah(o.total)})</a>` : ""}
+            ${canPrint ? `<select id="format" style="width:170px"><option value="a4">Faktur A4</option><option value="80">Struk 80 mm</option></select>
+              <button class="btn" onclick="window.open('invoice.html?id=${o.id}&format='+$('#format').value,'_blank')">${icon("print")}Cetak Invoice</button>`
+              : `<button class="btn" disabled>${icon("print")}Cetak Invoice</button>`}
+            ${!canPay && !canPrint ? `<span class="muted">Tidak ada tindakan untuk peran Anda pada status ini.</span>` : ""}
+          </div></div>
+        ${canCancel ? `<div class="card card-body" style="border-left:4px solid var(--danger);background:#FFFBFB">
+          <h3 class="text-danger" style="font-size:17px;display:flex;gap:8px;align-items:center">${icon("warning")}Pembatalan Order (Khusus Admin)</h3>
+          <p class="text-danger" style="font-size:12px;margin:6px 0 14px">Tindakan ini membatalkan order <b>${esc(o.order_no)}</b>.
+            ${o.status === "PIUTANG" ? "Stok dikembalikan dan dicatat sebagai mutasi Batal." : "Stok tidak berubah karena order Draft belum mengurangi stok."}</p>
+          <label>Alasan pembatalan <span class="req">*</span></label><textarea id="reason" placeholder="Tuliskan alasan pembatalan order, wajib diisi..."></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><span class="muted text-danger">${icon("lock", 'style="font-size:14px"')} Memerlukan Otoritas Admin</span>
+            <button class="btn btn-danger" id="cancelBtn">${icon("cancel")}Batalkan Order</button></div></div>` : ""}
+      </div>`;
+      if (canCancel) $("#cancelBtn").onclick = () => cancelOrder(o);
+    }
+
+    async function cancelOrder(o) {
+      const reason = $("#reason").value.trim();
+      if (!reason) return showAlert($("#alert"), "Alasan pembatalan wajib diisi");
+      if (!(await confirmDialog({ title: "Batalkan order?", message: `Order ${o.order_no} akan berstatus Batal.`, ok: "Batalkan Order" }))) return;
+      try { await api(`/orders/${o.id}/cancel`, { method: "POST", body: { reason } }); showAlert($("#alert"), "Order dibatalkan", "ok"); load(); }
+      catch (err) { showAlert($("#alert"), err.message); }
+    }
+
+    const load = () => api("/orders/" + id).then(render).catch((err) => showAlert($("#alert"), err.message));
+    if (user) load();
+  </script>
+</body>
+</html>

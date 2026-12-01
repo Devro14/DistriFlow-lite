@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Piutang – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-16 Daftar Piutang -->
+  <div id="alert" class="alert"></div>
+  <div id="listView" style="display:flex;flex-direction:column;gap:24px">
+    <div class="page-head"><div><h2>Daftar Piutang</h2><p>Pantau sisa tagihan pelanggan dan catat pelunasan per order.</p></div></div>
+    <div class="metrics" id="metrics"></div>
+    <div class="card">
+      <div class="filters">
+        <div class="grow"><label>Cari</label><div class="input-icon"><span class="ms">search</span><input id="q" placeholder="Cari no. order atau nama pelanggan..."></div></div>
+        <div style="min-width:220px"><label>Filter status</label><select id="filter"><option value="">Semua Status</option><option value="ok">Belum jatuh tempo</option><option value="late">Terlambat</option></select></div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>No. Order</th><th>Pelanggan</th><th class="num">Total</th><th class="num">Terbayar</th><th class="num">Sisa</th><th>Jatuh Tempo</th><th>Risiko</th><th class="num">Aksi</th></tr></thead>
+        <tbody id="rows"></tbody></table></div>
+      <div class="card-foot"><span id="info"></span><span><span class="dot" style="color:var(--danger)"></span> Baris merah = sudah lewat jatuh tempo</span></div>
+    </div>
+  </div>
+
+  <!-- UI-17 Form Pelunasan -->
+  <form id="payView" class="card form-card" style="display:none" novalidate>
+    <div class="card-head"><div class="title"><span class="ms">price_check</span><div><h3>Form Pelunasan Piutang</h3><div class="muted" id="payTitle"></div></div></div>
+      <button type="button" class="btn btn-sm" id="backBtn"><span class="ms">arrow_back</span>Kembali</button></div>
+    <div class="card-body">
+      <div id="mAlert" class="alert" style="margin-bottom:16px"></div>
+      <div class="banner blue" style="justify-content:space-between;margin-bottom:20px;align-items:center">
+        <div><div class="muted">Pelanggan</div><b style="font-size:16px;color:var(--text)" id="payCust"></b><div class="muted">Sisa tagihan faktur belum tertagih</div></div>
+        <div style="font:700 28px var(--font-head);color:var(--primary)" id="payRemain"></div></div>
+      <div class="field"><label>Nominal pelunasan <span class="req">*</span></label>
+        <div class="input-prefix"><span>Rp</span><input id="amount" type="number" min="1" style="height:48px;font:700 20px var(--font-head)"></div>
+        <div class="hint" id="amountHint"></div></div>
+      <div class="field"><label>Metode bayar <span class="req">*</span></label>
+        <select id="method"><option value="TUNAI">Tunai (Kas Kasir Loket)</option><option value="TRANSFER">Transfer (dicatat manual)</option></select></div>
+      <div class="field"><label>Catatan pelunasan</label><textarea id="note" placeholder="Catatan pelunasan faktur piutang (opsional)..."></textarea></div>
+    </div>
+    <div class="form-actions"><button type="button" class="btn" id="cancelBtn">Batal</button>
+      <button class="btn btn-primary"><span class="ms">print</span>Simpan dan Cetak Bukti</button></div>
+  </form>
+
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Piutang", ["KASIR"], { crumb: "Keuangan ›" });
+    let rows = [], current = null;
+
+    function render() {
+      const f = $("#filter").value, q = $("#q").value.toLowerCase();
+      const list = rows.filter((r) => (!f || (f === "late" ? r.overdue : !r.overdue)) && (r.order_no + r.customer_name).toLowerCase().includes(q));
+      $("#rows").innerHTML = list.length ? list.map((r) => `<tr class="${r.overdue ? "late" : ""}"><td class="code">${esc(r.order_no)}</td><td class="strong">${esc(r.customer_name)}</td>
+        <td class="num">${rupiah(r.total)}</td><td class="num">${rupiah(r.paid)}</td><td class="num strong ${r.overdue ? "text-danger" : ""}">${rupiah(r.remaining)}</td>
+        <td class="${r.overdue ? "text-danger strong" : ""}">${fmtDate(r.due_date)}${r.overdue ? `<span class="sub text-danger">Terlambat</span>` : ""}</td><td>${riskBadge(r.risk_label)}</td>
+        <td class="num"><button class="btn btn-sm btn-primary" onclick="openPay(${r.id})">Bayar</button></td></tr>`).join("")
+        : `<tr><td colspan="8" class="empty">Tidak ada piutang</td></tr>`;
+      $("#info").textContent = `Menampilkan ${list.length} dari ${rows.length} piutang`;
+    }
+    async function load() {
+      rows = await api("/receivables");
+      const late = rows.filter((r) => r.overdue);
+      $("#metrics").innerHTML = `
+        <div class="card metric"><div class="top"><small>Total piutang berjalan</small><span class="ico amber">${icon("account_balance_wallet")}</span></div>
+          <div class="val sm">${rupiah(rows.reduce((s, r) => s + r.remaining, 0))}</div><div class="muted">${rows.length} order kredit</div></div>
+        <div class="card metric danger"><div class="top"><small>Total piutang terlambat</small><span class="ico red">${icon("warning")}</span></div>
+          <div class="val sm">${rupiah(late.reduce((s, r) => s + r.remaining, 0))}</div><div class="muted text-danger">${late.length} order perlu tindak lanjut</div></div>`;
+      render();
+    }
+
+    function openPay(id) {
+      current = rows.find((r) => r.id === id);
+      $("#payTitle").textContent = `${current.order_no} · jatuh tempo ${fmtDate(current.due_date)}`;
+      $("#payCust").textContent = current.customer_name; $("#payRemain").textContent = rupiah(current.remaining);
+      $("#amountHint").textContent = `Minimal Rp1, maksimal sebesar sisa piutang (${rupiah(current.remaining)}).`;
+      $("#mAlert").className = "alert"; $("#amount").value = current.remaining; $("#method").value = "TUNAI"; $("#note").value = "";
+      $("#listView").style.display = "none"; $("#payView").style.display = "block";
+    }
+    const closePay = () => { $("#payView").style.display = "none"; $("#listView").style.display = "flex"; };
+
+    if (user) {
+      $("#filter").onchange = render; $("#q").oninput = render;
+      $("#backBtn").onclick = closePay; $("#cancelBtn").onclick = closePay;
+      $("#payView").onsubmit = async (e) => {
+        e.preventDefault();
+        const amount = Number($("#amount").value);
+        // minimal Rp1 dan tidak lebih dari sisa piutang (dicek juga di server)
+        if (!(amount >= 1)) return showAlert($("#mAlert"), "Nominal pelunasan minimal Rp1");
+        if (amount > current.remaining) return showAlert($("#mAlert"), `Nominal melebihi sisa piutang ${rupiah(current.remaining)}`);
+        try {
+          const r = await api(`/receivables/${current.id}/pay`, { method: "POST", body: { amount, method: $("#method").value, note: $("#note").value } });
+          closePay();
+          showAlert($("#alert"), r.remaining ? `Tercatat. Sisa piutang ${rupiah(r.remaining)}` : "Piutang lunas, status order menjadi Lunas", "ok");
+          window.open(`receipt.html?id=${r.payment.id}`, "_blank"); // bukti pembayaran
+          load();
+        } catch (err) { showAlert($("#mAlert"), err.message); }
+      };
+      load();
+    }
+  </script>
+</body>
+</html>

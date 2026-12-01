@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-01 Login DistriFlow -->
+  <div class="login-page">
+    <div class="login-top">
+      <span><i class="online"></i>NODE OPERASIONAL: BDG-KOTA-01 (ONLINE)</span>
+      <span><span class="ms" style="font-size:14px">lock</span>Koneksi aman</span>
+    </div>
+    <div class="login-main"><div>
+      <form class="login-card" id="loginForm" novalidate>
+        <div class="login-brand">
+          <div class="logo"><span class="ms" style="font-size:24px">warehouse</span></div>
+          <h1>DistriFlow</h1><p>Sistem Penjualan dan POS Distributor</p>
+        </div>
+        <div class="login-title"><h2>Masuk ke Akun Anda</h2><p>Silakan masukkan kredensial resmi distributor</p></div>
+        <div>
+          <div class="field">
+            <div class="label-row"><label for="username">Username</label><span class="muted">Maks. 50 karakter</span></div>
+            <div class="input-icon"><span class="ms">person</span><input id="username" maxlength="50" autocomplete="username" placeholder="Masukkan username"></div>
+          </div>
+          <div class="field">
+            <div class="label-row"><label for="password">Password</label><a href="#" class="link-btn" id="forgot">Lupa Password?</a></div>
+            <div class="input-icon"><span class="ms">key</span><input id="password" type="password" autocomplete="current-password" placeholder="Masukkan password" style="padding-right:40px">
+              <button type="button" class="pw-toggle" id="togglePw" title="Tampilkan atau sembunyikan password"><span class="ms">visibility</span></button></div>
+          </div>
+          <div id="alert" class="alert" style="margin-bottom:16px"></div>
+          <button class="btn btn-primary btn-block btn-lg" style="border-radius:2px">Login <span class="ms">arrow_forward</span></button>
+        </div>
+        <div class="login-foot"><span><span class="ms" style="font-size:14px">support_agent</span> Akun uji: admin / sales1 / kasir1 / gudang1</span><span class="ver">v1.0</span></div>
+        <p class="muted" style="text-align:center;margin-top:-8px">Password: admin123 · sales123 · kasir123 · gudang123</p>
+      </form>
+      <div class="login-note"><span class="ms" style="font-size:14px">verified_user</span>Akses dibatasi hanya untuk staf distributor terdaftar</div>
+    </div></div>
+    <div class="login-footer">© 2026 DistriFlow · Distribusi &amp; POS Bandung</div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (Session.token && Session.user) location.href = "dashboard.html";
+    if (new URLSearchParams(location.search).get("expired")) showAlert($("#alert"), "Sesi berakhir, silakan login kembali");
+
+    // Reset password dilakukan oleh Admin (User Manual 7.1), tidak ada reset mandiri
+    $("#forgot").onclick = (e) => { e.preventDefault(); showAlert($("#alert"), "Hubungi Admin untuk mereset password. Admin mengisi password baru lewat menu Pengguna.", "warn"); };
+    $("#togglePw").onclick = () => {
+      const p = $("#password"); p.type = p.type === "password" ? "text" : "password";
+      $("#togglePw .ms").textContent = p.type === "password" ? "visibility" : "visibility_off";
+    };
+    $("#loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const username = $("#username").value.trim(), password = $("#password").value;
+      if (!username || !password) return showAlert($("#alert"), "Username dan password wajib diisi");
+      try {
+        const data = await api("/auth/login", { method: "POST", body: { username, password } });
+        Session.save(data.token, data.user);
+        location.href = "dashboard.html"; // semua peran masuk ke halaman awal (Dashboard)
+      } catch (err) { showAlert($("#alert"), err.message); }
+    };
+  </script>
+</body>
+</html>

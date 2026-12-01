@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daftar Barang – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/crud-page.js"></script>
+  <script>
+    // UI-11 Daftar Barang & UI-12 Form Barang. Admin: kelola. Petugas Gudang: hanya melihat (stok bertambah lewat Barang Masuk).
+    const stockCell = (r) => r.stock < r.min_stock
+      ? `<span class="stock-low">${r.stock} ${esc(r.unit)}</span><span class="sub text-danger">di bawah min. ${r.min_stock}</span>` : `<span class="strong">${r.stock}</span>`;
+    crudPage({
+      title: "Daftar Barang", crumb: "Inventaris ›", entity: "Barang", endpoint: "/products",
+      roles: ["ADMIN", "GUDANG"], writeRoles: ["ADMIN"],
+      head: { title: "Daftar Barang &amp; Inventaris", subtitle: "Data master barang, stok, dan rekomendasi restock." },
+      metrics: (rows) => `
+        <div class="card metric"><div class="top"><small>Total barang aktif</small><span class="ico">${icon("inventory")}</span></div><div class="val sm">${rows.length} <span>SKU</span></div></div>
+        <div class="card metric danger"><div class="top"><small>Perlu restock segera</small><span class="ico red">${icon("warning")}</span></div>
+          <div class="val sm">${rows.filter((r) => r.need_restock).length} <span class="text-danger">item kritis</span></div></div>
+        <div class="card metric"><div class="top"><small>Nilai persediaan</small><span class="ico">${icon("account_balance")}</span></div>
+          <div class="val sm">${rupiah(rows.reduce((s, r) => s + r.stock * r.price_wholesale, 0))}</div><div class="muted">Stok × harga grosir</div></div>`,
+      filtersHtml: `<label class="check"><input type="checkbox" id="lowOnly" data-filter> Hanya stok menipis</label>`,
+      filter: (r) => !$("#lowOnly").checked || r.stock < r.min_stock,
+      columns: [
+        { label: "Kode", render: (r) => `<span class="code">${esc(r.code)}</span>` },
+        { label: "Nama Barang", render: (r) => `<span class="strong">${esc(r.name)}</span><span class="sub">Satuan: ${esc(r.unit)}</span>` },
+                { label: "Harga Retail", num: true, render: (r) => rupiah(r.price_retail) },
+        { label: "Harga Grosir", num: true, render: (r) => rupiah(r.price_wholesale) },
+        { label: "Stok", num: true, render: stockCell },
+        { label: "Perkiraan Habis", num: true, render: (r) => (r.days_left === null ? "–" : `<span class="${r.days_left <= 7 ? "text-danger strong" : ""}">${r.days_left} hari</span>`) }],
+      form: { icon: "inventory_2", subtitle: "Data master barang. Stok bertambah hanya lewat menu Barang Masuk." },
+      fields: [
+        { key: "code", label: "Kode Barang", required: true, maxlength: 20, placeholder: "Contoh: BRS-06", hint: "Unik, maksimal 20 karakter." },
+        { key: "name", label: "Nama Barang", required: true, placeholder: "Contoh: Beras Pandan Wangi 5 kg", hint: "Tuliskan nama beserta ukuran atau varian kemasan." },
+        { key: "unit", label: "Satuan", required: true, options: ["pcs", "dus", "karung", "liter", "kg"], hint: "Satuan transaksi pada kartu stok." },
+        { key: "min_stock", label: "Stok Minimum", required: true, type: "number", min: 0, default: 0, hint: "Peringatan restock muncul jika stok di bawah angka ini." },
+        { key: "price_retail", label: "Harga Retail", required: true, type: "number", min: 1, prefix: "Rp", hint: "Harga jual eceran per unit (harus > 0)." },
+        { key: "price_wholesale", label: "Harga Grosir", required: true, type: "number", min: 1, prefix: "Rp", hint: "Harga khusus pelanggan grosir (harus > 0)." }],
+      deactivateNote: "Barang nonaktif tidak dapat dipilih di sales order baru.",
+      // Harga grosir > harga retail -> minta konfirmasi
+      beforeSave: (b) => Number(b.price_wholesale) <= Number(b.price_retail)
+        || confirmDialog({ title: "Harga grosir lebih besar?", message: "Harga grosir lebih besar dari harga retail. Tetap simpan?", ok: "Tetap Simpan", danger: false }),
+      // Peringatan pengadaan & restock (fitur cerdas)
+      below: (rows) => {
+        const need = rows.filter((r) => r.need_restock);
+        return need.length ? `<div class="card"><div class="card-head" style="background:#FFF9EE;border-radius:10px 10px 0 0">
+          <div class="title"><span class="ms" style="color:var(--warning)">notifications_active</span><div><h3>Peringatan Pengadaan &amp; Restock Barang</h3>
+          <div class="muted">Dihitung dari rata-rata penjualan 30 hari terakhir dan stok minimum.</div></div></div><span class="badge b-PIUTANG">Prioritas (${need.length} Item)</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Barang</th><th class="num">Stok Saat Ini</th><th class="num">Stok Minimum</th><th class="num">Rata-rata/Hari</th><th class="num">Perkiraan Habis</th><th class="num">Saran Restock</th></tr></thead>
+          <tbody>${need.map((p) => `<tr><td><span class="strong"><i class="dot" style="color:var(--danger)"></i> ${esc(p.name)}</span><span class="sub code">${esc(p.code)}</span></td>
+            <td class="num text-danger strong">${p.stock} ${esc(p.unit)}</td><td class="num">${p.min_stock} ${esc(p.unit)}</td><td class="num">${p.avg_daily} ${esc(p.unit)}/hari</td>
+            <td class="num">${p.days_left === null ? "–" : `<span class="badge b-BATAL">${p.days_left} hari</span>`}</td><td class="num strong">${p.restock_suggestion} ${esc(p.unit)}</td></tr>`).join("")}</tbody></table></div>
+          <div class="card-foot"><span>${icon("info", 'style="font-size:15px"')} Saran = nilai terbesar antara (rata-rata harian × 14 − stok) dan (stok minimum − stok).</span></div></div>` : "";
+      },
+    });
+  </script>
+</body>
+</html>

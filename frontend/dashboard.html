@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="page"></div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // UI-02 Dashboard Admin / halaman sambutan untuk Sales, Kasir, Petugas Gudang
+    const user = initLayout("Dashboard");
+
+    function renderAdmin(d) {
+      const restockText = d.perlu_restock.map((p) => `<b>${esc(p.code)} ${esc(p.name)}</b> — perkiraan habis
+        <span class="text-warning">${p.days_left === null ? "-" : p.days_left + " hari"}</span> — saran restock <u>${p.restock_suggestion} ${esc(p.unit)}</u>`).join("<br>");
+      $("#page").outerHTML = `
+      <div class="page-head">
+        <div><h2>Ringkasan Operasional</h2><p>Laporan pergerakan stok, penjualan harian, dan piutang aktif cabang Bandung.</p></div>
+        <div class="actions"><span class="chip-date">${icon("calendar_month", 'style="font-size:15px"')}${longDate()}</span>
+          <a class="btn btn-primary" href="sales-order.html">${icon("add")}Sales Order Baru</a></div>
+      </div>
+      <div class="grid3">
+        <div class="card metric"><div class="top"><small>Omzet hari ini</small><span class="ico">${icon("payments")}</span></div>
+          <div class="val">${rupiah(d.omzet_hari_ini)}</div>
+          <div class="foot">Dihitung dari order Lunas dan Piutang hari ini</div></div>
+        <div class="card metric"><div class="top"><small>Jumlah order hari ini</small><span class="ico green">${icon("add_shopping_cart")}</span></div>
+          <div class="val">${d.order_hari_ini} <span>order</span></div>
+          <div class="foot">${["DRAFT", "LUNAS", "PIUTANG"].map((st) => `<span class="badge b-${st}">${d.status_hari_ini[st]} ${STATUS_LABEL[st]}</span>`).join('<span style="color:#C6C6CE">•</span>')}</div></div>
+        <div class="card metric danger"><div class="top"><small>${icon("warning", 'style="font-size:16px"')} Piutang jatuh tempo</small><span class="ico red">${icon("error")}</span></div>
+          <div class="val">${rupiah(d.jatuh_tempo_nominal)}</div>
+          <div class="foot" style="justify-content:space-between"><span class="strong">${d.jatuh_tempo_jumlah} order melewati tempo batas bayar</span>
+            <a class="link-btn text-danger" href="orders.html?status=PIUTANG"><u>Rincian</u>${icon("arrow_forward", 'style="font-size:13px"')}</a></div></div>
+      </div>
+      ${d.perlu_restock.length ? `<div class="banner amber"><div class="ico-box">${icon("notifications_active")}</div>
+        <div><h3>Perlu Restock Segera <span class="badge b-PIUTANG" style="margin-left:6px">Perkiraan 7 Hari</span></h3>
+        <div style="margin-top:4px">${restockText}</div></div></div>` : ""}
+      <div class="card">
+        <div class="card-head"><div class="title">${icon("assignment_late")}<div><h3>Stok Menipis</h3>
+          <div class="muted">Daftar item inventaris yang berada di bawah ambang batas stok minimum.</div></div></div>
+          <a class="btn btn-sm" href="products.html">${icon("filter_list", 'style="font-size:15px"')}Semua Barang</a></div>
+        <div class="table-wrap"><table><thead><tr><th>Kode</th><th>Nama Barang</th><th>Stok</th><th>Stok Minimum</th><th>Status</th></tr></thead>
+          <tbody>${d.stok_menipis.length ? d.stok_menipis.map((p) => `<tr><td class="code">${esc(p.code)}</td><td class="strong">${esc(p.name)}</td>
+            <td class="text-danger strong">${p.stock} ${esc(p.unit)}</td><td>${p.min_stock} ${esc(p.unit)}</td>
+            <td><span class="badge b-low"><i class="dot"></i>Menipis</span></td></tr>`).join("")
+            : `<tr><td colspan="5" class="empty">Semua stok aman</td></tr>`}</tbody></table></div>
+        <div class="card-foot"><span>Menampilkan ${d.stok_menipis.length} item stok kritis</span>
+          <a class="link-btn" href="products.html">Buka Manajemen Stok Lengkap ${icon("arrow_forward", 'style="font-size:13px"')}</a></div>
+      </div>`;
+    }
+
+    function renderWelcome() {
+      const items = MENU.filter((m) => m.roles.includes(user.role) && m.href !== "dashboard.html");
+      $("#page").outerHTML = `
+      <div class="page-head"><div><h2>Selamat datang, ${esc(user.name)}</h2>
+        <p>Anda masuk sebagai <b>${esc(ROLE_LABEL[user.role])}</b>. Pilih menu di bawah ini untuk mulai bekerja.</p></div>
+        <span class="chip-date">${icon("calendar_month", 'style="font-size:15px"')}${longDate()}</span></div>
+      <div class="shortcuts">${items.map((m) => `<a class="card" href="${m.href}"><span class="ico">${icon(m.icon)}</span>${m.label}
+        <span class="ms" style="margin-left:auto;color:var(--muted)">chevron_right</span></a>`).join("")}</div>`;
+    }
+
+    if (user) {
+      if (user.role === "ADMIN") api("/dashboard").then(renderAdmin).catch((err) => alert(err.message));
+      else renderWelcome();
+    }
+  </script>
+</body>
+</html>

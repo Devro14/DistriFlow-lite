@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faktur &amp; Struk – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-10 Cetak Invoice & Struk -->
+  <div class="doc-page">
+    <div class="doc-toolbar">
+      <div style="display:flex;gap:12px;align-items:center"><button class="btn" onclick="history.length > 1 ? history.back() : close()"><span class="ms">arrow_back</span>Kembali</button>
+        <h2>Faktur &amp; Struk Transaksi <span id="st"></span></h2></div>
+      <div style="display:flex;gap:10px"><a class="btn" id="to80"><span class="ms">receipt</span>Struk 80 mm</a><a class="btn" id="toA4"><span class="ms">description</span>Faktur A4</a>
+        <button class="btn btn-primary" onclick="print()"><span class="ms">print</span>Cetak / Simpan PDF</button></div>
+    </div>
+    <div id="alert" class="alert" style="max-width:820px;margin:0 auto 12px"></div>
+    <div id="doc"></div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (!Session.token) location.href = "index.html";
+    const qs = new URLSearchParams(location.search), id = qs.get("id"), is80 = qs.get("format") === "80";
+    $("#to80").href = `invoice.html?id=${id}&format=80`; $("#toA4").href = `invoice.html?id=${id}&format=a4`;
+    $(is80 ? "#to80" : "#toA4").classList.add("btn-soft");
+
+    // Faktur standar A4
+    function a4(o, pay) {
+      return `<div class="a4">
+        <div class="inv-head"><div><div class="co"><span class="logo">DF</span>PT DistriFlow Sejahtera</div>
+          <div class="muted" style="margin-top:4px">Distributor Sembako &amp; Barang Kebutuhan Pokok Bandung</div></div>
+          <div style="text-align:right"><span class="badge b-DRAFT">SALINAN RESMI PENJUALAN</span><div style="margin-top:8px">${badge(o.status)}</div></div></div>
+        <div class="inv-title"><h2>FAKTUR PENJUALAN (INVOICE)</h2><div class="muted mono">Nomor Bukti Transaksi Resmi</div></div>
+        <div class="inv-meta">
+          <div><span>No. Faktur / Order</span><b>${esc(o.order_no)}</b></div><div><span>Pelanggan</span><b>${esc(o.customer.name)}</b></div>
+          <div><span>Tanggal Transaksi</span><b>${fmtDate(o.order_date)}</b></div><div><span>Alamat</span><b>${esc(o.customer.address || "-")}</b></div>
+          <div><span>Sales</span><b>${esc(o.sales_name)}</b></div><div><span>Jenis Pembayaran</span><b>${esc(o.payment_type)}</b></div>
+          <div><span>Kasir</span><b>${esc(o.kasir_name || "-")}</b></div><div><span>Metode Bayar</span><b>${esc(pay ? pay.method : "-")}</b></div>
+        </div>
+        <table><thead><tr><th>No</th><th>Kode</th><th>Nama Barang</th><th>Satuan</th><th class="num">Qty</th><th class="num">Harga Satuan</th><th class="num">Diskon</th><th class="num">Subtotal</th></tr></thead>
+          <tbody>${o.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.code)}</td><td class="strong">${esc(i.name)}</td><td>${esc(i.unit)}</td><td class="num strong">${i.qty}</td>
+            <td class="num">${rupiah(i.unit_price)}</td><td class="num">${rupiah(i.discount)}</td><td class="num strong">${rupiah(i.line_total)}</td></tr>`).join("")}</tbody></table>
+        <div class="inv-bottom">
+          <div class="inv-sum" style="background:var(--surface-alt)"><b style="font-size:12px">${icon("info", 'style="font-size:14px"')} Keterangan Status Kredit &amp; Tempo</b>
+            <div class="mono" style="margin-top:8px"><span>Sisa Piutang</span><b class="${o.remaining ? "text-warning" : "text-success"}">${rupiah(o.remaining)}</b></div>
+            <div class="mono"><span>Jatuh Tempo</span><b>${o.due_date ? fmtDate(o.due_date) : "- (Lunas)"}</b></div></div>
+          <div class="inv-sum">
+            <div><span>Subtotal Barang</span><span>${rupiah(o.items.reduce((s, i) => s + i.unit_price * i.qty, 0))}</span></div>
+            <div><span>Potongan / Diskon</span><span>${rupiah(o.items.reduce((s, i) => s + i.discount, 0))}</span></div>
+            <div class="grand"><span>Total Tagihan</span><b>${rupiah(o.total)}</b></div>
+            <div><span>Nominal Bayar</span><b>${rupiah(pay ? pay.amount : 0)}</b></div>
+            ${o.status === "LUNAS" ? `<div><span>Kembalian</span><b class="text-success">${rupiah(pay ? pay.change_amount : 0)}</b></div>`
+              : `<div><span>Sisa Piutang</span><b class="text-warning">${rupiah(o.remaining)}</b></div>`}</div>
+        </div>
+        <div class="sign"><div>TANDA TERIMA PELANGGAN<div class="line">${esc(o.customer.name)}</div>Stempel &amp; Tanda Tangan Penerima</div>
+          <div>HORMAT KAMI / KASIR<div class="line">${esc(o.kasir_name || "-")}</div>Kasir PT DistriFlow Sejahtera</div></div>
+        <div class="inv-note">Terima kasih atas pembelian dan kemitraan Anda.<br><span class="mono">Dicetak dari sistem DistriFlow · ${new Date().toLocaleString("id-ID")}</span></div>
+      </div>`;
+    }
+
+    // Struk printer termal 80 mm
+    function struk(o, pay) {
+      return `<div class="struk">
+        <div class="c"><b style="font-size:14px">DISTRIFLOW BANDUNG</b><br>PT DistriFlow Sejahtera</div><hr>
+        <div class="r"><span>No</span><span>${esc(o.order_no)}</span></div>
+        <div class="r"><span>Tgl</span><span>${fmtDate(o.order_date)}</span></div>
+        <div class="r"><span>Kasir</span><span>${esc(o.kasir_name || "-")}</span></div>
+        <div class="r"><span>Plg</span><span>${esc(o.customer.name)}</span></div><hr>
+        ${o.items.map((i) => `<b>${esc(i.name)}</b><div class="r"><span>${i.qty} x ${Number(i.unit_price).toLocaleString("id-ID")}</span><span>${Number(i.line_total).toLocaleString("id-ID")}</span></div>`).join("")}<hr>
+        <div class="r"><b>Total</b><b>${rupiah(o.total)}</b></div>
+        <div class="r"><span>Bayar (${esc(o.payment_type)})</span><span>${rupiah(pay ? pay.amount : 0)}</span></div>
+        ${o.status === "LUNAS" ? `<div class="r"><b>KEMBALI</b><b>${rupiah(pay ? pay.change_amount : 0)}</b></div>`
+          : `<div class="r"><b>SISA PIUTANG</b><b>${rupiah(o.remaining)}</b></div><div class="r"><span>Jatuh tempo</span><span>${fmtDate(o.due_date)}</span></div>`}<hr>
+        <div class="c"><b>TERIMA KASIH ATAS KUNJUNGAN ANDA</b><br>Simpan struk ini sebagai bukti pembayaran sah.</div></div>`;
+    }
+
+    api(`/orders/${id}/invoice`).then((o) => {
+      $("#st").innerHTML = badge(o.status);
+      $("#doc").innerHTML = is80 ? struk(o, o.payments[0]) : a4(o, o.payments[0]);
+    }).catch((err) => showAlert($("#alert"), err.message));
+  </script>
+</body>
+</html>

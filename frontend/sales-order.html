@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sales Order Baru – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-06 Sales Order Baru (POS) -->
+  <div id="alert" class="alert"></div>
+  <div class="card card-body" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <label style="margin:0;display:flex;gap:6px;align-items:center;font-size:13px"><span class="ms" style="color:var(--primary)">group</span>Pelanggan:</label>
+    <select id="customer" style="flex:1;min-width:260px"></select>
+    <div id="custInfo" class="banner blue" style="padding:10px 16px;align-items:center;gap:16px"></div>
+  </div>
+
+  <div class="card card-body">
+    <div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="muted">Input Cepat Kasir / Scanner Barcode · Tanggal: <b id="date"></b></span>
+      <span class="muted" style="color:var(--primary);font-weight:600"><i class="dot"></i> Siap Pindai</span></div>
+    <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end">
+      <div><label>Kode barang</label><div class="input-icon"><span class="ms">inventory_2</span>
+        <input id="code" placeholder="Scan atau ketik kode, tekan Enter" list="codes" autofocus style="border:2px solid var(--primary)"></div></div>
+      <datalist id="codes"></datalist>
+      <div><label>Jumlah</label><input id="qty" type="number" min="1" step="1" value="1" style="text-align:center"></div>
+      <div><label>Diskon (Rp)</label><div class="input-prefix"><span>Rp</span><input id="discount" type="number" min="0" placeholder="0"></div></div>
+      <button class="btn btn-primary" id="addBtn" style="height:40px;min-width:140px"><span class="ms">add_shopping_cart</span>+ Tambah</button>
+    </div>
+    <div class="hint" id="productInfo"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div class="title"><span class="ms">receipt_long</span><h3>Daftar Barang</h3><span class="badge b-info" id="count">0 Item Aktif</span></div>
+      <span class="muted">Format Angka: Rupiah Standar (IDR)</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Kode</th><th>Nama Barang</th><th class="num">Harga</th><th class="num">Qty</th><th class="num">Diskon</th><th class="num">Subtotal</th><th class="num">Aksi</th></tr></thead>
+      <tbody id="items"></tbody></table></div>
+    <div class="card-foot"><span>Total Baris: <b id="rowCount">0</b> &nbsp;•&nbsp; Total Kuantitas: <b id="qtyCount">0 Unit</b></span>
+      <span>Harga sesuai level harga pelanggan</span></div>
+  </div>
+
+  <div class="card card-body" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+    <span class="ico" style="width:44px;height:44px"><span class="ms">account_balance_wallet</span></span>
+    <div style="flex:1;min-width:220px"><h3 style="font-size:16px">Status setelah disimpan: Draft</h3>
+      <div class="muted">Order menunggu pembayaran oleh Kasir. Order yang sudah tersimpan tidak dapat diedit.</div></div>
+    <div class="total-box" style="min-width:240px"><small style="text-align:right">Total Pembayaran</small><div id="total">Rp0</div></div>
+    <button class="btn" id="resetBtn" style="height:48px"><span class="ms">logout</span>Batal</button>
+    <button class="btn btn-primary" id="saveBtn" disabled style="height:48px;min-width:150px"><span class="ms">add_shopping_cart</span>Simpan Order</button>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Sales Order Baru", ["ADMIN", "SALES"]); // pasang layout dulu sebelum memasang event
+    let customers = [], products = [], cart = [];
+    const cust = () => customers.find((c) => c.id === Number($("#customer").value));
+    const priceFor = (p) => (cust().price_level === "GROSIR" ? p.price_wholesale : p.price_retail); // harga sesuai level
+    const subtotal = (it) => it.qty * priceFor(it) - it.discount;
+
+    function render() {
+      $("#items").innerHTML = cart.length ? cart.map((it, i) => `<tr><td class="code">${esc(it.code)}</td><td class="strong">${esc(it.name)}</td>
+        <td class="num">${rupiah(priceFor(it))}</td><td class="num"><span class="qty-pill">${it.qty}</span></td><td class="num">${rupiah(it.discount)}</td>
+        <td class="num strong">${rupiah(subtotal(it))}</td>
+        <td class="num"><button class="link-btn text-danger" title="Hapus" onclick="cart.splice(${i},1);render()"><span class="ms">delete</span></button></td></tr>`).join("")
+        : `<tr><td colspan="7" class="empty">Belum ada barang. Ketik kode barang lalu tekan Enter.</td></tr>`;
+      const totalQty = cart.reduce((s, it) => s + it.qty, 0);
+      $("#total").textContent = rupiah(cart.reduce((s, it) => s + subtotal(it), 0));
+      $("#count").textContent = `${cart.length} Item Aktif`; $("#rowCount").textContent = cart.length; $("#qtyCount").textContent = `${totalQty} Unit`;
+      $("#saveBtn").disabled = cart.length === 0; // Simpan nonaktif jika tabel kosong
+    }
+
+    // Ganti pelanggan -> harga semua baris dihitung ulang (bukan dikosongkan)
+    function onCustomerChange() {
+      const c = cust();
+      $("#custInfo").innerHTML = `<span>Level harga: <b style="font-size:16px">${c.price_level === "GROSIR" ? "Grosir" : "Retail"}</b></span>
+        <span>Sisa limit: <b style="font-size:16px">${rupiah(c.remaining_limit)}</b></span>${riskBadge(c.risk_label)}`;
+      if (c.risk_label !== "Aman") showAlert($("#alert"), `Peringatan risiko piutang: pelanggan berlabel ${c.risk_label}. Order tetap bisa dilanjutkan.`, "warn");
+      else $("#alert").className = "alert";
+      render();
+    }
+
+    function addItem() {
+      const code = $("#code").value.trim();
+      const p = products.find((x) => x.code.toLowerCase() === code.toLowerCase());
+      const qty = Number($("#qty").value), discount = Number($("#discount").value || 0);
+      if (!p) return showAlert($("#alert"), "Barang tidak ditemukan");
+      if (!Number.isInteger(qty) || qty < 1) return showAlert($("#alert"), "Jumlah harus bilangan bulat minimal 1");
+      if (discount < 0) return showAlert($("#alert"), "Diskon tidak boleh negatif");
+      // Kode sama -> digabung ke satu baris; stok dicek dari jumlah total
+      const row = cart.find((x) => x.product_id === p.id);
+      const totalQty = qty + (row ? row.qty : 0), totalDisc = discount + (row ? row.discount : 0);
+      if (totalQty > p.stock) return showAlert($("#alert"), `Stok tidak cukup, tersedia ${p.stock}`);
+      if (totalDisc > totalQty * priceFor(p)) return showAlert($("#alert"), "Diskon tidak boleh lebih dari harga x jumlah");
+      if (row) Object.assign(row, { qty: totalQty, discount: totalDisc });
+      else cart.push({ product_id: p.id, code: p.code, name: p.name, price_retail: p.price_retail, price_wholesale: p.price_wholesale, qty, discount });
+      $("#alert").className = "alert";
+      $("#code").value = ""; $("#qty").value = 1; $("#discount").value = ""; $("#productInfo").textContent = "";
+      render(); $("#code").focus();
+    }
+
+    async function init() {
+      $("#date").textContent = fmtDate(today());
+      customers = await api("/customers");
+      $("#customer").innerHTML = customers.map((c) => `<option value="${c.id}">${esc(c.code)} ${esc(c.name)}</option>`).join("");
+      products = await api("/products");
+      $("#codes").innerHTML = products.map((p) => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("");
+      $("#customer").onchange = onCustomerChange;
+      onCustomerChange();
+    }
+
+    if (user) {
+      // Saat kode diketik: tampilkan nama, stok, dan harga sesuai level pelanggan
+      $("#code").oninput = () => {
+        const p = products.find((x) => x.code.toLowerCase() === $("#code").value.trim().toLowerCase());
+        $("#productInfo").textContent = p ? `${p.name} · stok ${p.stock} ${p.unit} · harga ${rupiah(priceFor(p))}` : "";
+      };
+      ["#code", "#qty", "#discount"].forEach((s) => $(s).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } }));
+      $("#addBtn").onclick = addItem;
+      $("#resetBtn").onclick = async () => {
+        if (cart.length && await confirmDialog({ title: "Kosongkan form?", message: "Semua barang di tabel akan dihapus.", ok: "Kosongkan" })) { cart = []; render(); }
+      };
+      $("#saveBtn").onclick = async () => {
+        try {
+          const order = await api("/orders", { method: "POST", body: {
+            customer_id: cust().id, items: cart.map(({ product_id, qty, discount }) => ({ product_id, qty, discount })) } });
+          cart = []; render();
+          products = await api("/products");
+          showAlert($("#alert"), `Order ${order.order_no} tersimpan (Draft) dengan total ${rupiah(order.total)}. Menunggu pembayaran oleh Kasir.`, "ok");
+        } catch (err) { showAlert($("#alert"), err.message); }
+      };
+      init().catch((err) => showAlert($("#alert"), err.message));
+    }
+  </script>
+</body>
+</html>

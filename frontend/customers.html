@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daftar Pelanggan – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/crud-page.js"></script>
+  <script>
+    // UI-14 Daftar Pelanggan & UI-15 Form Pelanggan. Admin: kelola. Kasir: hanya melihat.
+    crudPage({
+      title: "Daftar Pelanggan", entity: "Pelanggan", endpoint: "/customers",
+      roles: ["ADMIN", "KASIR"], writeRoles: ["ADMIN"],
+      head: { title: "Daftar Pelanggan", subtitle: "Data toko pelanggan, limit kredit, piutang berjalan, dan label risiko." },
+      metrics: (rows) => {
+        const risky = rows.filter((r) => r.risk_label === "Berisiko");
+        return `
+        <div class="card metric"><div class="top"><small style="text-transform:none;letter-spacing:0">Total Pelanggan Aktif</small><span class="ico">${icon("group")}</span></div>
+          <div class="val sm">${rows.length} Toko</div></div>
+        <div class="card metric"><div class="top"><small style="text-transform:none;letter-spacing:0">Total Piutang Pelanggan</small><span class="ico">${icon("account_balance_wallet")}</span></div>
+          <div class="val sm">${rupiah(rows.reduce((s, r) => s + r.outstanding, 0))}</div><div class="muted">Dari batas plafon kredit ${rupiah(rows.reduce((s, r) => s + r.credit_limit, 0))}</div></div>
+        <div class="card metric danger"><div class="top"><small style="text-transform:none;letter-spacing:0">Pelanggan Berisiko</small><span class="ico red">${icon("warning")}</span></div>
+          <div class="val sm">${risky.length} Toko</div><div class="muted text-danger">Skor risiko 2–3</div></div>`;
+      },
+      filtersHtml: `<div style="min-width:160px"><label>Level harga</label><select id="lvl" data-filter><option value="">Semua Level</option><option value="RETAIL">Retail</option><option value="GROSIR">Grosir</option></select></div>
+        <div style="min-width:160px"><label>Risiko</label><select id="risk" data-filter><option value="">Semua Risiko</option><option>Aman</option><option>Waspada</option><option>Berisiko</option></select></div>`,
+      filter: (r) => (!$("#lvl").value || r.price_level === $("#lvl").value) && (!$("#risk").value || r.risk_label === $("#risk").value),
+      columns: [
+        { label: "Kode", render: (r) => `<span class="code mono">${esc(r.code)}</span>` },
+        { label: "Nama Toko", render: (r) => `<span class="strong" style="font-size:15px">${esc(r.name)}</span>` },
+        { label: "Alamat &amp; Kontak", render: (r) => `<span style="display:block;max-width:170px">${esc(r.address || "-")}</span><span class="sub">${icon("call", 'style="font-size:13px"')} ${esc(r.phone)}</span>` },
+        { label: "Level Harga", render: (r) => `<span class="badge b-info">${r.price_level === "GROSIR" ? "Grosir" : "Retail"}</span>` },
+        { label: "Limit Kredit", num: true, render: (r) => `<span class="strong">${rupiah(r.credit_limit)}</span>` },
+        { label: "Piutang Berjalan", num: true, render: (r) => `<span class="strong ${r.outstanding ? (r.risk_label === "Berisiko" ? "text-danger" : "") : "muted"}">${rupiah(r.outstanding)}</span>` },
+                { label: "Risiko", render: (r) => riskBadge(r.risk_label) }],
+      form: { icon: "storefront", subtitle: "Data toko pelanggan untuk sales order, limit kredit, dan tempo piutang." },
+      fields: [
+        { key: "code", label: "Kode Pelanggan", required: true, placeholder: "PLG-008", hint: "Kode unik pelanggan." },
+        { key: "name", label: "Nama Toko", required: true, placeholder: "Contoh: Toko Barokah Jaya" },
+        { key: "phone", label: "No. HP / WhatsApp", required: true, type: "tel", placeholder: "08xxxxxxxxxx", hint: "10–14 digit." },
+        { key: "price_level", label: "Level Harga Penjualan", required: true, options: [{ value: "RETAIL", label: "Retail (Harga Satuan Standar)" }, { value: "GROSIR", label: "Grosir" }], hint: "Menentukan harga otomatis di Sales Order." },
+        { key: "address", label: "Alamat Lengkap Toko", full: true, placeholder: "Alamat lengkap outlet atau toko (opsional)" },
+        { key: "credit_limit", label: "Limit Kredit (Plafon Piutang)", type: "number", min: 0, default: 0, prefix: "Rp", hint: "Isi 0 jika pelanggan hanya boleh bayar tunai." },
+        { key: "payment_term_days", label: "Tempo Jatuh Tempo (Hari)", type: "number", min: 0, max: 90, default: 0, hint: "0 sampai 90 hari sejak order dibayar kredit." }],
+      deactivateNote: "Pelanggan nonaktif tidak dapat dipilih di order baru, tetapi piutang lamanya tetap tercatat.",
+      // Limit diturunkan di bawah piutang berjalan -> peringatan
+      afterSave: (c) => { if (c.credit_limit < c.outstanding) setTimeout(() => showAlert($("#alert"), `Peringatan: limit kredit ${rupiah(c.credit_limit)} di bawah piutang berjalan ${rupiah(c.outstanding)}. Order kredit baru pelanggan ini akan ditolak sampai piutangnya turun.`, "warn"), 50); },
+      below: () => `<div class="grid2"><div class="banner blue"><span class="ms">info</span><div><b style="color:var(--text);font-size:15px">Ketentuan Label Risiko Pelanggan</b>
+        <div>Satu poin untuk setiap kondisi: piutang lewat jatuh tempo, piutang ≥ 80% limit kredit, dan ≥ 2 order kredit dibayar terlambat dalam 90 hari. Skor 0 = <b class="text-success">Aman</b>, 1 = <b class="text-warning">Waspada</b>, 2–3 = <b class="text-danger">Berisiko</b>.</div></div></div>
+        <div class="banner blue"><span class="ms">credit_card</span><div><b style="color:var(--text);font-size:15px">Batas Kredit</b>
+        <div>Label risiko hanya peringatan. Batas limit kredit tetap ditegakkan sistem saat Kasir memproses pembayaran kredit.</div></div></div></div>`,
+    });
+  </script>
+</body>
+</html>

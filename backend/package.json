@@ -1,0 +1,14 @@
+{
+  "name": "distriflow-backend",
+  "version": "1.0.0",
+  "description": "REST API DistriFlow Lite - data JSON di memori (tanpa database)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

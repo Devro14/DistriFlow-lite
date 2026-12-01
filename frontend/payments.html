@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pembayaran – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="page-head"><div><h2>Kasir &amp; Loket Pembayaran</h2><p>Pilih order Draft untuk diproses, atau lihat riwayat pembayaran.</p></div></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="card">
+    <div class="card-head"><div class="title"><span class="ms">pending_actions</span><h3>Order Menunggu Pembayaran (Draft)</h3></div></div>
+    <div class="table-wrap"><table><thead><tr><th>No. Order</th><th>Tanggal</th><th>Pelanggan</th><th>Sales</th><th class="num">Total</th><th class="num">Aksi</th></tr></thead><tbody id="drafts"></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="title"><span class="ms">history</span><h3>Riwayat Pembayaran</h3></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>No. Order</th><th>Pelanggan</th><th>Metode</th><th class="num">Nominal</th><th class="num">Kembalian</th><th>Kasir</th><th class="num">Bukti</th></tr></thead>
+      <tbody id="history"></tbody></table></div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if (initLayout("Pembayaran", ["KASIR"], { crumb: "Kasir ›" })) {
+      Promise.all([api("/orders?status=DRAFT"), api("/payments")]).then(([drafts, pays]) => {
+        const todayPays = pays.filter((p) => p.paid_at.slice(0, 10) === today());
+        $("#metrics").innerHTML = `
+          <div class="card metric"><div class="top"><small>Menunggu pembayaran</small><span class="ico amber">${icon("pending_actions")}</span></div><div class="val sm">${drafts.length} <span>order</span></div></div>
+          <div class="card metric"><div class="top"><small>Nilai order Draft</small><span class="ico">${icon("payments")}</span></div><div class="val sm">${rupiah(drafts.reduce((s, o) => s + o.total, 0))}</div></div>
+          <div class="card metric"><div class="top"><small>Penerimaan hari ini</small><span class="ico green">${icon("savings")}</span></div><div class="val sm text-success">${rupiah(todayPays.reduce((s, p) => s + p.amount - p.change_amount, 0))}</div></div>`;
+        $("#drafts").innerHTML = drafts.length ? drafts.map((o) => `<tr><td class="code">${esc(o.order_no)}</td><td>${fmtDate(o.order_date)}</td>
+          <td class="strong">${esc(o.customer_name)}</td><td>${esc(o.sales_name)}</td><td class="num strong">${rupiah(o.total)}</td>
+          <td class="num"><a class="btn btn-sm btn-primary" href="payment.html?id=${o.id}">${icon("payments", 'style="font-size:15px"')}Bayar</a></td></tr>`).join("")
+          : `<tr><td colspan="6" class="empty">Tidak ada order yang menunggu pembayaran</td></tr>`;
+        $("#history").innerHTML = pays.length ? pays.map((p) => `<tr><td>${new Date(p.paid_at).toLocaleString("id-ID")}</td><td class="code">${esc(p.order_no)}</td>
+          <td>${esc(p.customer_name)}</td><td><span class="badge b-info">${esc(p.method)}</span></td><td class="num strong">${rupiah(p.amount)}</td><td class="num">${rupiah(p.change_amount)}</td>
+          <td>${esc(p.kasir_name)}</td><td class="num"><a class="btn btn-sm" href="receipt.html?id=${p.id}" target="_blank">${icon("print", 'style="font-size:15px"')}Bukti</a></td></tr>`).join("")
+          : `<tr><td colspan="8" class="empty">Belum ada pembayaran</td></tr>`;
+      });
+    }
+  </script>
+</body>
+</html>

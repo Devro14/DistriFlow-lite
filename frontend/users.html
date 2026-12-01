@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daftar Pengguna – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/crud-page.js"></script>
+  <script>
+    // UI-04 Daftar Pengguna & UI-05 Form Pengguna (khusus Admin)
+    crudPage({
+      title: "Daftar Pengguna", crumb: "Pengaturan ›", entity: "Pengguna", endpoint: "/users",
+      roles: ["ADMIN"], writeRoles: ["ADMIN"],
+      head: { title: "Manajemen Pengguna", subtitle: "Kelola akun staf dan peran akses sistem DistriFlow." },
+      metrics: (rows) => ["ADMIN", "SALES", "KASIR", "GUDANG"].map((r) => `<div class="card metric"><div class="top"><small>${ROLE_LABEL[r]}</small>
+        <span class="ico ${r === "ADMIN" ? "" : r === "SALES" ? "green" : r === "KASIR" ? "amber" : "gray"}">${icon(r === "ADMIN" ? "shield_person" : r === "SALES" ? "storefront" : r === "KASIR" ? "point_of_sale" : "warehouse")}</span></div>
+        <div class="val sm">${rows.filter((u) => u.role === r).length} <span>aktif</span></div></div>`).join(""),
+      columns: [
+        { label: "Nama", render: (r) => `<div style="display:flex;gap:10px;align-items:center"><span class="avatar">${esc(initials(r.name))}</span><span class="strong">${esc(r.name)}</span></div>` },
+        { label: "Username", render: (r) => `<span class="mono">${esc(r.username)}</span>` },
+        { label: "Peran", render: (r) => `<span class="role-badge">${ROLE_LABEL[r.role]}</span>` }],
+      form: { icon: "person_add", subtitle: "Daftarkan akun staf untuk akses operasional sistem DistriFlow Bandung." },
+      fields: [
+        { key: "name", label: "Nama Lengkap", required: true, maxlength: 100, placeholder: "Contoh: Budi Santoso", hint: "Maksimal 100 karakter." },
+        { key: "username", label: "Username", required: true, maxlength: 50, placeholder: "budi.santoso", hint: "Digunakan untuk login. Unik, tanpa spasi." },
+        { key: "password", label: "Password", required: true, type: "password", placeholder: "Masukkan kata sandi akun", hint: "Minimal 8 karakter. Kosongkan saat mengubah jika tidak direset." },
+        { key: "role", label: "Peran", required: true, options: [{ value: "SALES", label: "Sales (Pencatatan sales order)" }, { value: "KASIR", label: "Kasir (Pembayaran dan piutang)" },
+          { value: "GUDANG", label: "Petugas Gudang (Barang masuk)" }, { value: "ADMIN", label: "Admin (Pengelola sistem)" }], hint: "Perubahan peran berlaku pada login berikutnya." }],
+      deactivateNote: "Pengguna tidak akan dapat masuk ke sistem dan semua sesinya langsung diakhiri.",
+    });
+  </script>
+</body>
+</html>

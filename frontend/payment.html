@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pembayaran – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-09 Pembayaran -->
+  <div class="page-head"><div><h2>Kasir &amp; Loket Pembayaran</h2><p>Selesaikan pembayaran sales order secara tunai atau kredit (tempo).</p></div>
+    <div class="actions"><span class="chip-date"><span class="ms" style="font-size:15px">schedule</span><span id="clock"></span></span>
+      <a class="btn" href="payments.html"><span class="ms">history</span>Riwayat Transaksi</a></div></div>
+  <div id="alert" class="alert"></div>
+  <div style="display:grid;grid-template-columns:5fr 7fr;gap:20px;align-items:start">
+    <!-- Kiri: ringkasan tagihan -->
+    <div class="card" style="border-top:4px solid var(--primary)">
+      <div class="card-head"><div class="title"><span class="ms">receipt_long</span><h3 style="font-size:20px">Ringkasan Tagihan</h3></div><span id="statusChip"></span></div>
+      <div class="card-body" style="display:flex;flex-direction:column;gap:16px">
+        <dl class="kv" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;padding:14px 16px">
+          <dt>Nomor Sales Order</dt><dd id="orderNo"></dd><dt>Pelanggan</dt><dd id="custName"></dd>
+          <dt>Tanggal Pesanan</dt><dd id="orderDate"></dd><dt>Sales</dt><dd id="salesName"></dd></dl>
+        <div class="total-box" style="text-align:center"><small style="color:var(--text-2)">Total Tagihan Bersih</small><div id="total"></div></div>
+        <div id="limitBox" class="alert show ok" style="flex-direction:column;gap:4px"></div>
+        <div><div style="display:flex;justify-content:space-between"><span class="section-label" style="margin:0">Rincian Barang Terjual</span><span class="muted" id="itemCount"></span></div>
+          <table style="margin-top:8px;border:1px solid var(--border)"><thead><tr><th style="padding:10px 12px">Produk</th><th class="num" style="padding:10px 12px">Qty</th><th class="num" style="padding:10px 12px">Subtotal</th></tr></thead>
+            <tbody id="items"></tbody></table></div>
+      </div>
+    </div>
+    <!-- Kanan: proses transaksi -->
+    <div class="card">
+      <div class="card-head"><div class="title"><span class="ms">point_of_sale</span><h3 style="font-size:20px">Proses Transaksi Pembayaran</h3></div>
+        <span class="muted"><span class="ms" style="font-size:14px">lock</span> Dihitung di server</span></div>
+      <div class="card-body" id="payForm">
+        <label>Jenis Pembayaran <span class="req">*</span></label>
+        <div class="radio-cards" id="payTypes">
+          <label class="radio-card on"><b><input type="radio" name="payType" value="TUNAI" checked>Tunai</b><span class="muted">Pelunasan langsung di kasir saat serah terima faktur.</span></label>
+          <label class="radio-card" id="kreditCard"><b><input type="radio" name="payType" value="KREDIT"><span id="kreditTitle">Kredit</span></b><span class="muted" id="kreditInfo"></span></label>
+        </div>
+        <div class="field" style="margin-top:16px"><label>Metode Bayar <span class="req">*</span></label>
+          <select id="method"><option value="TUNAI">Tunai (Kas Kasir Loket)</option><option value="TRANSFER">Transfer (dicatat manual)</option></select></div>
+        <div style="display:flex;justify-content:space-between"><label for="amount">Nominal Bayar <span class="req">*</span></label><span class="muted">Ketik atau tekan tombol nominal cepat</span></div>
+        <div class="input-prefix"><span style="font-size:16px">Rp</span><input id="amount" type="number" min="0" style="height:56px;font:700 26px var(--font-head)"></div>
+        <div class="quick" id="quick"></div>
+        <div class="result-box" id="calc"></div>
+        <button class="btn btn-primary btn-block btn-lg" id="payBtn"><span class="ms">check_circle</span>Proses Pembayaran</button>
+      </div>
+      <!-- Muncul setelah pembayaran berhasil -->
+      <div class="card-body" id="doneBox" style="display:none">
+        <div class="section-label"><span class="ms">print</span>Penerbitan Dokumen Faktur &amp; Struk</div>
+        <div style="display:flex;gap:10px"><select id="format"><option value="a4">Faktur A4</option><option value="80">Struk Kasir 80 mm (Printer Termal POS)</option></select>
+          <button class="btn btn-primary" id="printBtn" style="height:40px"><span class="ms">picture_as_pdf</span>Cetak Invoice (PDF)</button></div>
+        <a class="btn btn-block" href="orders.html" style="margin-top:16px">Kembali ke Daftar Sales Order</a>
+      </div>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Pembayaran", ["KASIR"], { crumb: "Kasir › Transaksi Penjualan › <b>Kasir Pembayaran</b>" });
+    const id = new URLSearchParams(location.search).get("id");
+    let o = null;
+    const payType = () => document.querySelector("[name=payType]:checked").value;
+
+    // Hitung otomatis kembalian (tunai) atau sisa piutang (kredit)
+    function updateCalc() {
+      document.querySelectorAll(".radio-card").forEach((c) => c.classList.toggle("on", c.querySelector("input").checked));
+      const amt = Number($("#amount").value || 0), diff = amt - o.total, box = $("#calc");
+      const set = (cls, label, big, note) => { box.className = `result-box ${cls}`; box.innerHTML = `<div><small>${label}</small><div class="muted" style="color:inherit">${note}</div></div><div class="big">${big}</div>`; };
+      if ($("#method").value === "TRANSFER" && amt > o.total) set("red", "Nominal ditolak", rupiah(amt - o.total), "Transfer tidak memiliki kembalian, nominal paling banyak sama dengan total");
+      else if (payType() === "TUNAI") diff >= 0 ? set("green", "Kembalian tunai", rupiah(diff), "Kembalikan ke pembeli sejumlah nominal berikut")
+        : set("red", "Nominal kurang", rupiah(-diff), "Pembayaran tunai harus minimal sebesar total tagihan");
+      else diff >= 0 ? set("green", "Kredit lunas", rupiah(diff), "Nominal ≥ total: status menjadi Lunas, kembalian dihitung seperti tunai")
+        : set("amber", "Sisa piutang", rupiah(-diff), `Jatuh tempo ${o.customer.payment_term_days} hari dari hari ini`);
+      document.querySelectorAll("#quick .btn").forEach((b) => b.classList.toggle("btn-soft", Number(b.dataset.v) === amt));
+    }
+
+    async function load() {
+      o = await api("/orders/" + id);
+      const c = o.customer;
+      $("#statusChip").innerHTML = o.status === "DRAFT" ? `<span class="badge b-PIUTANG">Menunggu Pembayaran</span>` : badge(o.status);
+      $("#orderNo").textContent = o.order_no; $("#custName").textContent = o.customer_name;
+      $("#orderDate").textContent = fmtDate(o.order_date); $("#salesName").textContent = o.sales_name;
+      $("#total").textContent = rupiah(o.total);
+      $("#itemCount").textContent = `${o.items.length} Item Terdaftar`;
+      $("#items").innerHTML = o.items.map((i) => `<tr><td style="padding:10px 12px"><span class="strong">${esc(i.name)}</span><span class="sub">${esc(i.code)} · ${rupiah(i.unit_price)} / ${esc(i.unit)}</span></td>
+        <td class="num strong" style="padding:10px 12px">${i.qty} ${esc(i.unit)}</td><td class="num strong" style="padding:10px 12px">${rupiah(i.line_total)}</td></tr>`).join("");
+      $("#limitBox").className = `alert show ${c.remaining_limit > 0 ? "ok" : "err"}`;
+      $("#limitBox").innerHTML = `<div style="display:flex;justify-content:space-between"><b>Status Limit Kredit ${esc(c.name)}</b>${riskBadge(c.risk_label)}</div>
+        <div style="color:var(--text)">Sisa limit: <b>${rupiah(c.remaining_limit)}</b></div>
+        <div class="muted" style="color:var(--text-2)">Limit ${rupiah(c.credit_limit)} · Piutang berjalan ${rupiah(c.outstanding)}</div>`;
+      // Opsi Kredit nonaktif jika sisa limit kredit pelanggan 0
+      const noLimit = c.remaining_limit <= 0;
+      $("#kreditCard").classList.toggle("off", noLimit); $("#kreditCard input").disabled = noLimit;
+      $("#kreditTitle").textContent = `Kredit (Tempo ${c.payment_term_days} Hari)`;
+      $("#kreditInfo").textContent = noLimit ? "Tidak tersedia: sisa limit kredit pelanggan Rp0." : `Sisa limit kredit ${rupiah(c.remaining_limit)}. Kredit boleh tanpa uang muka (Rp0).`;
+      $("#amount").value = o.total;
+      // Tombol nominal cepat
+      const opts = [[o.total, "Uang Pas"], ...[50000, 100000].map((r) => [Math.ceil(o.total / r) * r, null])];
+      $("#quick").innerHTML = [...new Map(opts)].map(([v, l]) => `<button class="btn" data-v="${v}" onclick="$('#amount').value=${v};updateCalc()">${l ? `${rupiah(v)} (${l})` : rupiah(v)}</button>`).join("");
+      if (o.status !== "DRAFT") { $("#payForm").style.display = "none"; $("#doneBox").style.display = ["LUNAS", "PIUTANG"].includes(o.status) ? "block" : "none"; }
+      updateCalc();
+    }
+
+    if (user) {
+      const tick = () => ($("#clock").textContent = new Date().toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "medium" }) + " WIB");
+      tick(); setInterval(tick, 1000);
+      $("#payTypes").addEventListener("change", updateCalc);
+      ["#amount", "#method"].forEach((s) => $(s).addEventListener("input", updateCalc));
+      $("#payBtn").onclick = async () => {
+        try {
+          const r = await api(`/orders/${id}/payments`, { method: "POST", body: {
+            payment_type: payType(), method: $("#method").value, amount: $("#amount").value === "" ? "" : Number($("#amount").value) } });
+          await load();
+          showAlert($("#alert"), r.order.status === "LUNAS" ? `Pembayaran berhasil, status Lunas. Kembalian ${rupiah(r.change)}`
+            : `Pembayaran tercatat, status Piutang. Sisa ${rupiah(r.remaining)}, jatuh tempo ${fmtDate(r.order.due_date)}`, "ok");
+        } catch (err) { showAlert($("#alert"), err.message); }
+      };
+      $("#printBtn").onclick = () => window.open(`invoice.html?id=${id}&format=${$("#format").value}`, "_blank");
+      load().catch((err) => showAlert($("#alert"), err.message));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Barang Masuk – DistriFlow</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- UI-13 Barang Masuk -->
+  <div class="page-head"><div><h2>Pencatatan Barang Masuk</h2><p>Catat penerimaan barang dari pemasok. Stok bertambah otomatis dan tercatat sebagai mutasi Masuk.</p></div></div>
+  <div id="alert" class="alert"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
+    <form class="card" id="form" novalidate>
+      <div class="card-head"><div class="title"><span class="ms">move_to_inbox</span><h3>Form Barang Masuk</h3></div></div>
+      <div class="card-body">
+        <div class="field"><label>Barang <span class="req">*</span></label>
+          <div class="input-icon"><span class="ms">search</span><input id="product" list="productList" placeholder="Cari kode atau nama barang"></div><datalist id="productList"></datalist></div>
+        <div id="productCard" class="banner blue" style="display:none;margin-bottom:16px"></div>
+        <div class="grid2" style="gap:0 16px">
+          <div class="field"><label>Jumlah Masuk <span class="req">*</span></label><input id="qty" type="number" min="1" value="1"><div class="hint" id="qtyHint">Minimal input: 1</div></div>
+          <div class="field"><label>No. Dokumen Pemasok <span class="req">*</span></label><input id="doc" placeholder="Contoh: SJ-0112"><div class="hint">Nomor surat jalan dari pemasok.</div></div>
+        </div>
+        <!-- Peringatan input ganda (dokumen sama untuk barang yang sama) -->
+        <div id="dupBox" class="alert warn" style="flex-direction:column">
+          <b>Terdeteksi referensi ganda</b><span id="dupMsg"></span>
+          <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn btn-sm" id="dupNo">Batal</button><button type="button" class="btn btn-sm btn-primary" id="dupYes">Simpan lagi</button></div>
+        </div>
+      </div>
+      <div class="form-actions"><button type="reset" class="btn">Kosongkan</button><button class="btn btn-primary"><span class="ms">save</span>Simpan</button></div>
+    </form>
+    <div class="card">
+      <div class="card-head"><div class="title"><span class="ms">history</span><h3>Riwayat Barang Masuk</h3></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Barang</th><th class="num">Jumlah</th><th>No. Dokumen</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="card-foot"><span><span class="ms" style="font-size:15px">info</span> Belum ada stock opname atau koreksi stok manual di versi 1.0.</span></div>
+    </div>
+  </div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = initLayout("Barang Masuk", ["GUDANG"], { crumb: "Inventaris ›" });
+    let products = [];
+    const selected = () => products.find((x) => x.code.toLowerCase() === $("#product").value.split(" – ")[0].trim().toLowerCase());
+
+    async function load() {
+      products = await api("/products");
+      $("#productList").innerHTML = products.map((p) => `<option value="${esc(p.code)} – ${esc(p.name)}">stok ${p.stock} ${esc(p.unit)}</option>`).join("");
+      const rows = await api("/stock-in");
+      $("#rows").innerHTML = rows.length ? rows.map((m) => `<tr><td>${new Date(m.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}<span class="sub">${esc(m.user_name)}</span></td>
+        <td><span class="strong">${esc(m.name)}</span><span class="sub code">${esc(m.code)}</span></td><td class="num strong text-success">+${m.qty} ${esc(m.unit)}</td><td class="mono">${esc(m.doc_no)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="empty">Belum ada barang masuk</td></tr>`;
+    }
+
+    function showProduct() {
+      const p = selected();
+      $("#productCard").style.display = p ? "flex" : "none";
+      if (p) {
+        $("#productCard").innerHTML = `<span class="ms">inventory_2</span><div><b style="color:var(--text)">${esc(p.code)} ${esc(p.name)}</b>
+          <div>Satuan: ${esc(p.unit)} · Stok saat ini: <b>${p.stock}</b> · Stok minimum: ${p.min_stock}</div></div>`;
+        $("#qtyHint").textContent = `Minimal input: 1 ${p.unit}`;
+      }
+    }
+
+    async function save(confirmDup) {
+      const p = selected();
+      if (!p) return showAlert($("#alert"), "Barang tidak ditemukan");
+      const body = { product_id: p.id, qty: Number($("#qty").value), doc_no: $("#doc").value.trim(), confirm: confirmDup };
+      try {
+        const r = await api("/stock-in", { method: "POST", body });
+        $("#dupBox").classList.remove("show");
+        showAlert($("#alert"), `Tersimpan. Stok ${p.name} sekarang ${r.stock} ${p.unit}`, "ok");
+        $("#form").reset(); showProduct(); load();
+      } catch (err) {
+        // Kemungkinan input ganda -> tampilkan peringatan dan minta konfirmasi
+        if (err.data && err.data.duplicate) { $("#dupMsg").textContent = err.message + " Simpan lagi?"; $("#dupBox").classList.add("show"); return; }
+        showAlert($("#alert"), err.message);
+      }
+    }
+
+    if (user) {
+      $("#product").oninput = showProduct;
+      $("#form").onsubmit = (e) => { e.preventDefault(); save(false); };
+      $("#form").onreset = () => setTimeout(showProduct);
+      $("#dupYes").onclick = () => save(true);
+      $("#dupNo").onclick = () => $("#dupBox").classList.remove("show");
+      load();
+    }
+  </script>
+</body>
+</html>
